@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Trash2, Copy, AlertTriangle, Truck, Printer, ArrowUp, ArrowDown, Menu, Table2, CalendarDays, Calendar, Users, Settings, Wrench, FileSpreadsheet, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2, Copy, AlertTriangle, Truck, Printer, ArrowUp, ArrowDown, Menu, Table2, CalendarDays, Calendar, Users, Settings, Wrench, FileSpreadsheet, X, ImageDown, Download } from "lucide-react";
 import { plannedRouteCodes,
   STATUSES, addDaysISO, arrivalDate, availableFrom, findConflicts, fmtBR, fromISO, toISO, weekday, resourceBlocks, tripBlocks,
   statusOf, paintSelectedTrips, type Trip, type Status, type TripColor,
@@ -11,6 +11,7 @@ import { useSheetColumnWidths } from '@/hooks/use-sheet-column-widths';
 import { UnavailabilityView } from '@/components/unavailability';
 import { MonthlyImportView } from '@/components/monthly-import';
 import { readLastView, writeLastView } from '@/lib/last-view';
+import { createScheduleImage, downloadBlob, type ScheduleImage } from '@/lib/schedule-image';
 
 
 export const Route = createFileRoute("/")({
@@ -211,6 +212,25 @@ function DaySheet({ data, update, date }: { data: Data; update: (f: (d: Data) =>
   };
   const [d, m] = [date.slice(8), date.slice(5, 7)];
   const shiftText = shift?.text ?? `Plantão ${d}/${m} – ${weekday(date)}${shift?.time ? ` ${shift.time} Hrs` : ""}${shift?.names ? ` – ${shift.names}` : ""}`;
+  const [image, setImage] = useState<ScheduleImage | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState("");
+  useEffect(() => { setImage(null); setImageError(""); }, [date]);
+  const generateImage = async () => {
+    const table = tableRef.current;
+    if (!table || imageBusy) return;
+    setImageBusy(true);
+    setImageError("");
+    try {
+      setImage(await createScheduleImage(table, date));
+    } catch {
+      setImage(null);
+      setImageError("Não foi possível gerar a imagem. Tente novamente.");
+    } finally {
+      setImageBusy(false);
+    }
+  };
+  const saveImage = () => { if (image) downloadBlob(image.blob, image.filename); };
 
   return (
     <div className="space-y-6">
@@ -233,6 +253,17 @@ function DaySheet({ data, update, date }: { data: Data; update: (f: (d: Data) =>
           <button onClick={() => setSel(new Set())} className="ml-auto text-muted-foreground hover:underline">Limpar seleção</button>
         </div>
       )}
+      <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <span aria-live="polite" className={`mr-auto text-sm ${imageError ? "text-destructive" : "text-muted-foreground"}`}>
+          {imageError || (image ? "Imagem pronta. Toque em Salvar imagem." : "")}
+        </span>
+        <button type="button" onClick={generateImage} disabled={imageBusy} className="inline-flex items-center gap-2 rounded border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50">
+          <ImageDown className="h-4 w-4" /> {imageBusy ? "Gerando imagem…" : image ? "Atualizar imagem" : "Gerar imagem"}
+        </button>
+        {image && <button type="button" onClick={saveImage} className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+          <Download className="h-4 w-4" /> Salvar imagem
+        </button>}
+      </div>
       <div className="overflow-x-auto rounded-md border-2 border-sheet shadow-sm">
         {trips.some(t => { const b = tripBlocks(t, data.unavailabilities); return b.driver.length + b.vehicle.length > 0; }) && <p role="alert" className="flex items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive"><AlertTriangle className="h-4 w-4 shrink-0" />Há viagens com motorista afastado ou veículo na oficina. Revise as células em vermelho.</p>}
         <table ref={tableRef} className="schedule-sheet text-sm">
