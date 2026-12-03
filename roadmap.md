@@ -9,6 +9,9 @@
 - [x] Integrar bloqueios e avisos à grade e à disponibilidade, preservando dados existentes.
 - [x] Testar regras de período e verificar registro, bloqueio e remoção na tela.
 
+# Cadastros
+- [x] Apagar rotas, motoristas e veículos com confirmação, limpando viagens de hoje/futuras e preservando o histórico.
+
 # Grade do dia
 - [x] Substituir a opção "CARREGANDO" por "CARREGADO" na coluna Status, lendo escalas antigas sem quebrar.
 - [x] Centralizar as colunas da grade (Saída, Horário saída e Dias) dentro das células.

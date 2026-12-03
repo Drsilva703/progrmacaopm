@@ -12,6 +12,7 @@ import { UnavailabilityView } from '@/components/unavailability';
 import { MonthlyImportView } from '@/components/monthly-import';
 import { readLastView, writeLastView } from '@/lib/last-view';
 import { createScheduleImage, downloadBlob, type ScheduleImage } from '@/lib/schedule-image';
+import { removeRegistryItem, type RegistryCollection, type RegistryTripKey } from '@/lib/registry';
 
 
 export const Route = createFileRoute("/")({
@@ -117,9 +118,9 @@ function DateBar({ date, setDate, step, onAdd, onAddRows }: { date: string; setD
 }
 
 const lookup = (data: Data) => ({
-  route: (id: string) => data.routes.find((r) => r.id === id)?.code ?? "—",
-  driver: (id: string) => data.drivers.find((r) => r.id === id)?.name ?? "—",
-  plate: (id: string) => data.vehicles.find((r) => r.id === id)?.plate ?? "—",
+  route: (id: string) => data.routes.find((r) => r.id === id)?.code ?? data.archivedRoutes?.find((r) => r.id === id)?.code ?? "—",
+  driver: (id: string) => data.drivers.find((r) => r.id === id)?.name ?? data.archivedDrivers?.find((r) => r.id === id)?.name ?? "—",
+  plate: (id: string) => data.vehicles.find((r) => r.id === id)?.plate ?? data.archivedVehicles?.find((r) => r.id === id)?.plate ?? "—",
 });
 
 const statusClass: Record<Status, string> = {
@@ -302,18 +303,22 @@ function DaySheet({ data, update, date }: { data: Data; update: (f: (d: Data) =>
                   </td>
                   <td className="border border-sheet/20 p-0">
                     <select className={cell} value={t.routeId} onChange={(e) => patch(t.id, { routeId: e.target.value, days: data.routes.find((r) => r.id === e.target.value)?.days ?? t.days })}>
-                      <option value="">—</option>{data.routes.map((r) => <option key={r.id} value={r.id}>{r.code}</option>)}
+                      <option value="">—</option>
+                      {t.routeId && !data.routes.some((r) => r.id === t.routeId) && <option value={t.routeId}>{L.route(t.routeId)}</option>}
+                      {data.routes.map((r) => <option key={r.id} value={r.id}>{r.code}</option>)}
                     </select>
                   </td>
                   <td className="border border-sheet/20 p-0">
                     <select aria-label={`Veículo da linha ${i + 1}`} className={`${cell} ${c.vehicle.length || b.vehicle.length ? "text-destructive" : ""}`} value={t.vehicleId} onChange={(e) => patch(t.id, { vehicleId: e.target.value })}>
                       <option value="">—</option>
+                      {t.vehicleId && !data.vehicles.some((v) => v.id === t.vehicleId) && <option value={t.vehicleId}>{L.plate(t.vehicleId)}</option>}
                       {data.vehicles.map((v) => { const blocks = resourceBlocks(data.unavailabilities, "vehicle", v.id, t.date, arrivalDate(t.date, t.days)); return <option className={blocks.length ? "text-destructive" : ""} key={v.id} value={v.id}>{v.plate}{blocks.length ? ` (${[...new Set(blocks.map(b => b.reason))].join(" / ")})` : v.id !== t.vehicleId ? busyFor(t, "vehicleId", v.id) : ""}</option>; })}
                     </select>
                   </td>
                   <td className="border border-sheet/20 p-0">
                     <select aria-label={`Motorista da linha ${i + 1}`} className={`${cell} ${c.driver.length || b.driver.length ? "text-destructive" : ""}`} value={t.driverId} onChange={(e) => patch(t.id, { driverId: e.target.value })}>
                       <option value="">—</option>
+                      {t.driverId && !data.drivers.some((v) => v.id === t.driverId) && <option value={t.driverId}>{L.driver(t.driverId)}</option>}
                       {data.drivers.map((v) => { const blocks = resourceBlocks(data.unavailabilities, "driver", v.id, t.date, arrivalDate(t.date, t.days)); return <option className={blocks.length ? "text-destructive" : ""} key={v.id} value={v.id}>{v.name}{blocks.length ? ` (${[...new Set(blocks.map(b => b.reason))].join(" / ")})` : v.id !== t.driverId ? busyFor(t, "driverId", v.id) : ""}</option>; })}
                     </select>
                   </td>
@@ -492,13 +497,16 @@ function Registry({ data, update }: { data: Data; update: (f: (d: Data) => Data)
   const [route, setRoute] = useState({ code: "", days: 1 });
   const [driver, setDriver] = useState("");
   const [plate, setPlate] = useState("");
-  const used = (k: "routeId" | "driverId" | "vehicleId", id: string) => data.trips.some((t) => t[k] === id) || (k !== "routeId" && (data.unavailabilities ?? []).some(b => b.resourceType === (k === "driverId" ? "driver" : "vehicle") && b.resourceId === id));
-  const del = (k: "routes" | "drivers" | "vehicles", tk: "routeId" | "driverId" | "vehicleId", id: string) => {
-    if (used(tk, id)) return alert("Item usado em viagens ou indisponibilidades registradas.");
-    update((d) => ({ ...d, [k]: (d[k] as { id: string }[]).filter((x) => x.id !== id) }));
+  const del = (collection: RegistryCollection, tripKey: RegistryTripKey, id: string, label: string) => {
+    const today = toISO(new Date());
+    const futureCount = data.trips.filter((trip) => trip[tripKey] === id && trip.date >= today).length;
+    const pastCount = data.trips.filter((trip) => trip[tripKey] === id && trip.date < today).length;
+    const message = `Tem certeza que deseja apagar "${label}"?\n\n${futureCount} viagem(ns) de hoje ou futuras ficarão sem esse item. ${pastCount} viagem(ns) antigas serão preservadas.`;
+    if (!confirm(message)) return;
+    update((current) => removeRegistryItem(current, collection, id, today));
   };
   const Row = ({ label, onDel }: { label: string; onDel: () => void }) => (
-    <li className="flex items-center justify-between border-b border-border py-1 text-sm font-semibold">{label}<button onClick={onDel}><Trash2 className="h-4 w-4 text-muted-foreground" /></button></li>
+    <li className="flex items-center justify-between border-b border-border py-1 text-sm font-semibold">{label}<button aria-label={`Excluir ${label}`} title="Excluir cadastro" onClick={onDel}><Trash2 className="h-4 w-4 text-muted-foreground" /></button></li>
   );
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -508,21 +516,21 @@ function Registry({ data, update }: { data: Data; update: (f: (d: Data) => Data)
           <input type="number" min={0} className={`${inp} w-20`} title="Dias" value={route.days} onChange={(e) => setRoute({ ...route, days: +e.target.value })} />
           <button className="rounded bg-primary px-2 text-primary-foreground"><Plus className="h-4 w-4" /></button>
         </form>
-        <ul>{data.routes.map((r) => <Row key={r.id} label={`${r.code} · ${r.days} dia(s)`} onDel={() => del("routes", "routeId", r.id)} />)}</ul>
+        <ul>{data.routes.map((r) => <Row key={r.id} label={`${r.code} · ${r.days} dia(s)`} onDel={() => del("routes", "routeId", r.id, r.code)} />)}</ul>
       </Panel>
       <Panel title="Motoristas">
         <form className="mb-3 flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!driver) return; update((d) => ({ ...d, drivers: [...d.drivers, { id: uid(), name: driver.toUpperCase() }] })); setDriver(""); }}>
           <input className={inp} placeholder="Nome" value={driver} onChange={(e) => setDriver(e.target.value)} />
           <button className="rounded bg-primary px-2 text-primary-foreground"><Plus className="h-4 w-4" /></button>
         </form>
-        <ul>{data.drivers.map((r) => <Row key={r.id} label={r.name} onDel={() => del("drivers", "driverId", r.id)} />)}</ul>
+        <ul>{data.drivers.map((r) => <Row key={r.id} label={r.name} onDel={() => del("drivers", "driverId", r.id, r.name)} />)}</ul>
       </Panel>
       <Panel title="Veículos">
         <form className="mb-3 flex gap-1" onSubmit={(e) => { e.preventDefault(); if (!plate) return; update((d) => ({ ...d, vehicles: [...d.vehicles, { id: uid(), plate: plate.toUpperCase() }] })); setPlate(""); }}>
           <input className={inp} placeholder="Placa" value={plate} onChange={(e) => setPlate(e.target.value)} />
           <button className="rounded bg-primary px-2 text-primary-foreground"><Plus className="h-4 w-4" /></button>
         </form>
-        <ul>{data.vehicles.map((r) => <Row key={r.id} label={r.plate} onDel={() => del("vehicles", "vehicleId", r.id)} />)}</ul>
+        <ul>{data.vehicles.map((r) => <Row key={r.id} label={r.plate} onDel={() => del("vehicles", "vehicleId", r.id, r.plate)} />)}</ul>
       </Panel>
     </div>
   );

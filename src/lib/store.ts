@@ -4,7 +4,19 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { saveChange, type Change, type Snapshot, type ScheduleTransport } from './cloud-sync';
 
-export interface Data { routes: Route[]; drivers: Driver[]; vehicles: Vehicle[]; trips: Trip[]; shifts: Shift[]; filled?: string[]; unavailabilities?: Unavailability[] }
+export interface Data {
+  routes: Route[];
+  drivers: Driver[];
+  vehicles: Vehicle[];
+  trips: Trip[];
+  shifts: Shift[];
+  filled?: string[];
+  unavailabilities?: Unavailability[];
+  /** Rótulos de cadastros apagados, usados somente para manter o histórico legível. */
+  archivedRoutes?: Route[];
+  archivedDrivers?: Driver[];
+  archivedVehicles?: Vehicle[];
+}
 const KEY = "programacao-viagens-v1";
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
