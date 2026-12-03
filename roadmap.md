@@ -11,6 +11,7 @@
 
 # Cadastros
 - [x] Apagar rotas, motoristas e veículos com confirmação, limpando viagens de hoje/futuras e preservando o histórico.
+- [x] Ordenar veículos, motoristas e rotas nas opções e listas sem alterar a ordem das viagens.
 
 # Grade do dia
 - [x] Substituir a opção "CARREGANDO" por "CARREGADO" na coluna Status, lendo escalas antigas sem quebrar.

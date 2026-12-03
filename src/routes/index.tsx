@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Trash2, Copy, AlertTriangle, Truck, Printer, ArrowUp, ArrowDown, Menu, Table2, CalendarDays, Calendar, Users, Settings, Wrench, FileSpreadsheet, X, ImageDown, Download } from "lucide-react";
 import { plannedRouteCodes,
   STATUSES, addDaysISO, arrivalDate, availableFrom, findConflicts, fmtBR, fromISO, toISO, weekday, resourceBlocks, tripBlocks,
@@ -13,6 +13,7 @@ import { MonthlyImportView } from '@/components/monthly-import';
 import { readLastView, writeLastView } from '@/lib/last-view';
 import { createScheduleImage, downloadBlob, type ScheduleImage } from '@/lib/schedule-image';
 import { removeRegistryItem, type RegistryCollection, type RegistryTripKey } from '@/lib/registry';
+import { orderRegistryForDisplay } from '@/lib/registry-order';
 
 
 export const Route = createFileRoute("/")({
@@ -32,7 +33,8 @@ export const Route = createFileRoute("/")({
 type Tab = "dia" | "semana" | "mes" | "recursos" | "cadastros" | "bloqueios" | "escala";
 const TABS: [Tab, string][] = [["dia", "Programação do dia"], ["semana", "Semana"], ["mes", "Mês"], ["recursos", "Disponibilidade"], ["bloqueios", "Indisponibilidades"], ["escala", "Escala mensal"], ["cadastros", "Cadastros"]];
 function App() {
-  const { data, update, status, error, retry, legacy, importLegacy } = useData();
+  const { data: storedData, update, status, error, retry, legacy, importLegacy } = useData();
+  const data = useMemo(() => storedData ? orderRegistryForDisplay(storedData) : null, [storedData]);
   const [view, setView] = useState(() => readLastView(
     typeof window === "undefined" ? null : localStorage, TABS.map(([k]) => k), toISO(new Date()),
   ));
